@@ -1,0 +1,11 @@
+# Cloudflare Pages Functions local secrets (copy to .dev.vars for local dev, NEVER commit .dev.vars)
+# Generate a strong random secret: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+SESSION_SECRET=replace-with-a-64-char-hex-random-secret
+
+# Optional: Pepper for password hashing (recommended)
+PASSWORD_PEPPER=replace-with-another-random-secret
+
+# WhatsApp number for backend config endpoint (international format without +)
+WHATSAPP_NUMBER=6280000000000
+STORE_BRAND_NAME="Smokey's Protein Smoothies"
+R2_PUBLIC_URL=
