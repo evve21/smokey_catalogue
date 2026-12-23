@@ -1,6 +1,10 @@
 import type { Env } from '../../../_lib/env';
-import { errorResponse, jsonResponse, PUBLIC_CACHE_HEADERS } from '../../../_lib/http';
-import { attachAvailabilityToSupplements, type RawSupplementRow } from '../../../_lib/supplements';
+import { errorResponse, jsonResponse, NO_STORE_HEADERS } from '../../../_lib/http';
+import {
+  attachAvailabilityToSupplements,
+  SUPPLEMENT_SELECT_SQL,
+  type RawSupplementRow,
+} from '../../../_lib/supplements';
 import { parsePositiveInt, sanitizeString } from '../../../../shared/validation';
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
@@ -87,11 +91,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const totalPages = Math.max(1, Math.ceil(total / limit));
 
     const listResult = await context.env.DB.prepare(
-      `SELECT s.id, s.name, s.slug, s.brand, s.category_id,
-              c.name AS category_name, c.slug AS category_slug,
-              s.description, s.image_key, s.is_active, s.created_at, s.updated_at
-       FROM supplements s
-       JOIN categories c ON c.id = s.category_id
+      `${SUPPLEMENT_SELECT_SQL}
        WHERE ${whereSql}
        ORDER BY ${orderSql}
        LIMIT ? OFFSET ?`
@@ -103,7 +103,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       context.env.DB,
       context.env,
       listResult.results || [],
-      true
+      true,
+      { maskHiddenPrices: true, activeVariantsOnly: true }
     );
 
     return jsonResponse(
@@ -117,7 +118,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         },
       },
       200,
-      PUBLIC_CACHE_HEADERS
+      NO_STORE_HEADERS
     );
   } catch (err) {
     console.error('Error querying public supplements:', err);

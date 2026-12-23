@@ -7,13 +7,13 @@ import {
   Flame,
   MapPin,
   MessageCircle,
-  Search,
   Store as StoreIcon,
 } from 'lucide-react';
 import type { Category, Store, Supplement } from '../../shared/types';
 import { ProductCard } from '../components/ProductCard';
 import { ProductCardSkeleton } from '../components/ProductCardSkeleton';
 import { PublicLayout } from '../components/PublicLayout';
+import { SearchAutocomplete } from '../components/SearchAutocomplete';
 import { usePublicConfig } from '../context/PublicConfigContext';
 import { publicApi } from '../lib/api';
 
@@ -70,10 +70,14 @@ export function HomePage() {
     navigate(trimmed ? `/catalog?q=${encodeURIComponent(trimmed)}` : '/catalog');
   };
 
+  const navigateToSearch = (q: string) => {
+    navigate(q ? `/catalog?q=${encodeURIComponent(q)}` : '/catalog');
+  };
+
   return (
     <PublicLayout>
       {/* Hero Section — Monster Comic Poster Style */}
-      <section className="relative overflow-hidden halftone-red border-b-[3px] border-[#111111]">
+      <section className="relative halftone-red border-b-[3px] border-[#111111]">
         <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
           <div className="mx-auto max-w-3xl text-center animate-fade-up">
             {/* Comic Badge */}
@@ -91,19 +95,17 @@ export function HomePage() {
               locations in Bali.
             </p>
 
-            {/* Prominent Comic Search Bar */}
+            {/* Prominent Comic Search Bar with Live Suggestions */}
             <form onSubmit={handleSearch} className="mt-8 mx-auto max-w-2xl">
               <div className="comic-panel flex flex-col sm:flex-row gap-2.5 rounded-2xl bg-white p-2.5">
-                <div className="relative flex-1 flex items-center">
-                  <Search className="absolute left-3.5 h-5 w-5 text-[#111111] pointer-events-none" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search Whey, Creatine, Vitamins, or Brand..."
-                    className="w-full rounded-xl bg-transparent py-3 pl-11 pr-4 text-sm sm:text-base font-medium text-[#111111] placeholder:text-neutral-500 focus:outline-none"
-                  />
-                </div>
+                <SearchAutocomplete
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  onSubmitSearch={navigateToSearch}
+                  placeholder="Search Whey, Creatine, Vitamins, or Brand..."
+                  variant="hero"
+                  className="flex-1"
+                />
                 <button
                   type="submit"
                   className="comic-btn inline-flex items-center justify-center gap-2 rounded-xl bg-[#FACC15] px-6 py-3 text-sm font-black uppercase tracking-wider text-[#111111] hover:bg-[#fde047] cursor-pointer"
@@ -133,35 +135,41 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Store Ethos Banner */}
+      {/* Product Category */}
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="comic-panel rounded-2xl bg-[#FACC15] p-6 sm:p-8 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-          <div className="max-w-2xl">
-            <span className="inline-block rounded-md border-2 border-[#111111] bg-[#111111] px-2.5 py-0.5 text-[11px] font-black uppercase tracking-widest text-[#FACC15] mb-2">
-              In-Store Experience Since 2021
-            </span>
-            <h2 className="font-display text-2xl font-black uppercase text-[#111111]">
-              Real People. Real Stores. Zero Guesswork.
+        <div className="flex items-end justify-between mb-6">
+          <div>
+            <h2 className="font-comic text-3xl sm:text-4xl uppercase tracking-wide text-[#111111]">
+              Product Category
             </h2>
-            <p className="mt-2 text-sm sm:text-base font-medium leading-relaxed text-[#111111]/90">
-              At {config.storeBrandName}, we believe in real human connection in our shops across
-              Canggu, Tumbak Bayuh, Babakan, Umalas, and Kedungu. Check which branch has your
-              supplement ready before you swing by.
+            <p className="mt-1 text-sm font-medium text-neutral-600">
+              Handpicked favorites on our shelves—see which Bali store has them ready for you.
             </p>
           </div>
-          <a
-            href={getGeneralWhatsAppUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="comic-btn inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#1B7A43] px-5 py-3 text-xs sm:text-sm font-black uppercase tracking-wider text-white hover:bg-[#156235]"
+          <Link
+            to="/catalog"
+            className="inline-flex items-center gap-1 text-xs sm:text-sm font-black uppercase tracking-wide text-[#D92323] hover:underline"
           >
-            <MessageCircle className="h-4 w-4" />
-            Ask Our Team on WhatsApp
-          </a>
+            Full Catalog <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
+
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <ProductCardSkeleton key={i} />
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {featured.map((item) => (
+              <ProductCard key={item.id} supplement={item} />
+            ))}
+          </div>
+        )}
       </section>
 
-      {/* Product Categories */}
+      {/* Browse by Category */}
       <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <div className="flex items-end justify-between mb-6">
           <div>
@@ -199,38 +207,32 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Recently Added Products */}
+      {/* Store Ethos Banner */}
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="flex items-end justify-between mb-6">
-          <div>
-            <h2 className="font-comic text-3xl sm:text-4xl uppercase tracking-wide text-[#111111]">
-              Recently Added Supplements
+        <div className="comic-panel rounded-2xl bg-[#FACC15] p-6 sm:p-8 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+          <div className="max-w-2xl">
+            <span className="inline-block rounded-md border-2 border-[#111111] bg-[#111111] px-2.5 py-0.5 text-[11px] font-black uppercase tracking-widest text-[#FACC15] mb-2">
+              In-Store Experience Since 2021
+            </span>
+            <h2 className="font-display text-2xl font-black uppercase text-[#111111]">
+              Real People. Real Stores. Zero Guesswork.
             </h2>
-            <p className="mt-1 text-sm font-medium text-neutral-600">
-              Live from our database with current store availability.
+            <p className="mt-2 text-sm sm:text-base font-medium leading-relaxed text-[#111111]/90">
+              At {config.storeBrandName}, we believe in real human connection in our shops across
+              Canggu, Tumbak Bayuh, Babakan, Umalas, and Kedungu. Check which branch has your
+              supplement ready before you swing by.
             </p>
           </div>
-          <Link
-            to="/catalog"
-            className="inline-flex items-center gap-1 text-xs sm:text-sm font-black uppercase tracking-wide text-[#D92323] hover:underline"
+          <a
+            href={getGeneralWhatsAppUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="comic-btn inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#1B7A43] px-5 py-3 text-xs sm:text-sm font-black uppercase tracking-wider text-white hover:bg-[#156235]"
           >
-            Full Catalog <ArrowRight className="h-4 w-4" />
-          </Link>
+            <MessageCircle className="h-4 w-4" />
+            Ask Our Team on WhatsApp
+          </a>
         </div>
-
-        {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <ProductCardSkeleton key={i} />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {featured.map((item) => (
-              <ProductCard key={item.id} supplement={item} />
-            ))}
-          </div>
-        )}
       </section>
 
       {/* Five Store Locations */}
@@ -348,7 +350,7 @@ export function HomePage() {
                   Need Assistance?
                 </span>
                 <h2 className="font-comic mt-4 text-3xl sm:text-4xl uppercase tracking-wide text-[#FAF6EC] comic-text-stroke">
-                  Got a Question About a Supplement?
+                  Got a Question for Us?
                 </h2>
                 <p className="mt-3 text-sm font-medium leading-relaxed text-white/95">
                   Message our team on WhatsApp to check product details or confirm availability at

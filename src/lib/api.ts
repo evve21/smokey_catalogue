@@ -87,6 +87,13 @@ export function createAdminApi(getCsrfToken: () => string) {
         method: 'POST',
       }),
     me: () => requestJson<{ user: AdminUser; csrfToken: string }>('/api/admin/auth/me'),
+    getSettings: () => requestJson<{ showPrices: boolean }>('/api/admin/settings'),
+    updateSettings: (payload: { showPrices: boolean }) =>
+      requestJson<{ showPrices: boolean }>('/api/admin/settings', {
+        method: 'PUT',
+        headers: mutatingHeaders(),
+        body: JSON.stringify(payload),
+      }),
     getDashboard: () => requestJson<DashboardSummary>('/api/admin/dashboard'),
     getSupplements: (params: {
       page?: number;
@@ -112,6 +119,9 @@ export function createAdminApi(getCsrfToken: () => string) {
       brand: string;
       category_id: number;
       description: string;
+      variant_label?: string;
+      price?: number | null;
+      show_price?: boolean;
       is_active: boolean;
     }) =>
       requestJson<{ item: Supplement }>('/api/admin/supplements', {
@@ -126,6 +136,9 @@ export function createAdminApi(getCsrfToken: () => string) {
         brand: string;
         category_id: number;
         description: string;
+        variant_label?: string;
+        price?: number | null;
+        show_price?: boolean;
         is_active: boolean;
       }
     ) =>
@@ -175,6 +188,95 @@ export function createAdminApi(getCsrfToken: () => string) {
         headers: mutatingHeaders(),
         body: JSON.stringify({ updates }),
       }),
+    createVariant: (
+      supplementId: number,
+      payload: {
+        name: string;
+        price?: number | null;
+        image_url?: string | null;
+        sort_order?: number;
+        is_active?: boolean;
+        availability?: Array<{ store_id: number; is_available: boolean }>;
+      }
+    ) =>
+      requestJson<{ item: Supplement; variant: Supplement['variants'][number] | null }>(
+        `/api/admin/supplements/${supplementId}/variants`,
+        {
+          method: 'POST',
+          headers: mutatingHeaders(),
+          body: JSON.stringify(payload),
+        }
+      ),
+    updateVariant: (
+      supplementId: number,
+      variantId: number,
+      payload: {
+        name: string;
+        price?: number | null;
+        image_url?: string | null;
+        sort_order?: number;
+        is_active?: boolean;
+      }
+    ) =>
+      requestJson<{ item: Supplement }>(
+        `/api/admin/supplements/${supplementId}/variants/${variantId}`,
+        {
+          method: 'PUT',
+          headers: mutatingHeaders(),
+          body: JSON.stringify(payload),
+        }
+      ),
+    deleteVariant: (supplementId: number, variantId: number) =>
+      requestJson<{ ok: boolean; item: Supplement }>(
+        `/api/admin/supplements/${supplementId}/variants/${variantId}`,
+        {
+          method: 'DELETE',
+          headers: { 'X-CSRF-Token': getCsrfToken() },
+        }
+      ),
+    uploadVariantImage: async (supplementId: number, variantId: number, file: File) => {
+      const formData = new FormData();
+      formData.append('image', file);
+      const res = await fetch(
+        `/api/admin/supplements/${supplementId}/variants/${variantId}/image`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'X-CSRF-Token': getCsrfToken() },
+          body: formData,
+        }
+      );
+      const data = (await res.json().catch(() => null)) as {
+        image_key: string;
+        image_url: string;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new ApiError(data?.error || 'Variant image upload failed', res.status);
+      }
+      return data!;
+    },
+    deleteVariantImage: (supplementId: number, variantId: number) =>
+      requestJson<{ ok: boolean }>(
+        `/api/admin/supplements/${supplementId}/variants/${variantId}/image`,
+        {
+          method: 'DELETE',
+          headers: { 'X-CSRF-Token': getCsrfToken() },
+        }
+      ),
+    updateVariantAvailability: (
+      supplementId: number,
+      variantId: number,
+      updates: Array<{ store_id: number; is_available: boolean }>
+    ) =>
+      requestJson<{ item: Supplement }>(
+        `/api/admin/supplements/${supplementId}/variants/${variantId}/availability`,
+        {
+          method: 'PUT',
+          headers: mutatingHeaders(),
+          body: JSON.stringify({ updates }),
+        }
+      ),
     getCategories: () => requestJson<{ items: Category[] }>('/api/admin/categories'),
     createCategory: (name: string) =>
       requestJson<{ item: Category }>('/api/admin/categories', {

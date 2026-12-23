@@ -38,9 +38,46 @@ export function parseBooleanFlag(value: unknown): boolean {
   if (typeof value === 'number') return value === 1;
   if (typeof value === 'string') {
     const v = value.trim().toLowerCase();
-    return v === '1' || v === 'true' || v === 'yes' || v === 'available' || v === 'y';
+    return v === '1' || v === 'true' || v === 'yes' || v === 'available' || v === 'y' || v === 'on';
   }
   return false;
+}
+
+export function formatPriceIdr(price: number | null | undefined): string {
+  if (price === null || price === undefined || !Number.isFinite(price) || price < 0) {
+    return '';
+  }
+  const rounded = Math.round(price);
+  const formatted = String(rounded).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `Rp ${formatted}`;
+}
+
+export function parsePriceIdr(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0) return null;
+    return Math.min(Math.round(value), 1_000_000_000);
+  }
+  if (typeof value === 'string') {
+    const cleaned = value.trim();
+    if (!cleaned) return null;
+    const digitsOnly = cleaned.replace(/rp/gi, '').replace(/[^\d]/g, '');
+    if (!digitsOnly) return null;
+    const num = Number(digitsOnly);
+    if (!Number.isSafeInteger(num) || num < 0) return null;
+    return Math.min(num, 1_000_000_000);
+  }
+  return null;
+}
+
+export function isValidImageUrl(url: string): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 /**

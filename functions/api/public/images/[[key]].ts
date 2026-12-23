@@ -1,5 +1,6 @@
 import type { Env } from '../../../_lib/env';
 import { errorResponse } from '../../../_lib/http';
+import { getStoredImageResponse } from '../../../_lib/images';
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   try {
@@ -10,22 +11,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return errorResponse('Invalid image key', 400);
     }
 
-    const object = await context.env.IMAGES_BUCKET.get(key);
-    if (!object) {
+    const response = await getStoredImageResponse(context.env, key);
+    if (!response) {
       return errorResponse('Image not found', 404);
     }
 
-    const headers = new Headers();
-    object.writeHttpMetadata(headers);
-    headers.set('etag', object.httpEtag);
-    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-    if (!headers.has('Content-Type')) {
-      headers.set('Content-Type', 'application/octet-stream');
-    }
-
-    return new Response(object.body, { headers });
+    return response;
   } catch (err) {
-    console.error('Error serving R2 image:', err);
+    console.error('Error serving stored image:', err);
     return errorResponse('Failed to load image', 500);
   }
 };

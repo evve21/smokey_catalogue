@@ -2,7 +2,8 @@ import type { Env } from '../../../../_lib/env';
 import { requireAdmin } from '../../../../_lib/auth';
 import { generateRandomHex } from '../../../../_lib/crypto';
 import { errorResponse, jsonResponse, NO_STORE_HEADERS } from '../../../../_lib/http';
-import { resolveImageUrl } from '../../../../_lib/supplements';
+import { deleteStoredImage, MAX_D1_IMAGE_SIZE_BYTES, putStoredImage } from '../../../../_lib/images';
+import { isExternalImageKey, resolveImageUrl } from '../../../../_lib/supplements';
 import { ALLOWED_IMAGE_MIME_TYPES, MAX_IMAGE_SIZE_BYTES } from '../../../../../shared/validation';
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -45,9 +46,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       );
     }
 
-    if (file.size <= 0 || file.size > MAX_IMAGE_SIZE_BYTES) {
+    const maxBytes = context.env.IMAGES_BUCKET ? MAX_IMAGE_SIZE_BYTES : MAX_D1_IMAGE_SIZE_BYTES;
+    if (file.size <= 0 || file.size > maxBytes) {
+      const limitLabel = context.env.IMAGES_BUCKET ? '5 MB' : '1 MB';
       return errorResponse(
-        'Image size must be between 1 byte and 5 MB.',
+        `Image size must be between 1 byte and ${limitLabel}.`,
         400,
         undefined,
         NO_STORE_HEADERS
@@ -57,12 +60,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const uniqueKey = `supplements/${id}-${Date.now()}-${generateRandomHex(8)}.${ext}`;
     const arrayBuffer = await file.arrayBuffer();
 
-    await context.env.IMAGES_BUCKET.put(uniqueKey, arrayBuffer, {
-      httpMetadata: {
-        contentType: file.type,
-        cacheControl: 'public, max-age=31536000, immutable',
-      },
-    });
+    await putStoredImage(context.env, uniqueKey, arrayBuffer, file.type);
 
     await context.env.DB.prepare(
       `UPDATE supplements SET image_key = ?, updated_at = datetime('now') WHERE id = ?`
@@ -70,9 +68,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       .bind(uniqueKey, id)
       .run();
 
-    // Remove previous image from R2 to avoid orphan files
-    if (existing.image_key && existing.image_key !== uniqueKey) {
-      await context.env.IMAGES_BUCKET.delete(existing.image_key).catch(() => {});
+    // Remove previous image to avoid orphan files
+    if (existing.image_key && existing.image_key !== uniqueKey && !isExternalImageKey(existing.image_key)) {
+      await deleteStoredImage(context.env, existing.image_key);
     }
 
     return jsonResponse(
@@ -109,8 +107,8 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
       return errorResponse('Supplement not found', 404, undefined, NO_STORE_HEADERS);
     }
 
-    if (existing.image_key) {
-      await context.env.IMAGES_BUCKET.delete(existing.image_key).catch(() => {});
+    if (existing.image_key && !isExternalImageKey(existing.image_key)) {
+      await deleteStoredImage(context.env, existing.image_key);
     }
 
     await context.env.DB.prepare(

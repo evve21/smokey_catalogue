@@ -12,6 +12,7 @@ import type { Category, Store, Supplement } from '../../shared/types';
 import { ProductCard } from '../components/ProductCard';
 import { ProductCardSkeleton } from '../components/ProductCardSkeleton';
 import { PublicLayout } from '../components/PublicLayout';
+import { SearchAutocomplete } from '../components/SearchAutocomplete';
 import { publicApi } from '../lib/api';
 
 const PAGE_SIZE = 24;
@@ -149,14 +150,13 @@ export function CatalogPage() {
         {/* Search & Filter Controls */}
         <div className="comic-panel rounded-2xl bg-white p-4 sm:p-5 mb-8 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-5 relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#111111]" />
-              <input
-                type="search"
+            <div className="md:col-span-5">
+              <SearchAutocomplete
                 value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
+                onChange={setSearchInput}
+                onSubmitSearch={(q) => updateParam('q', q)}
                 placeholder="Search by product name or brand..."
-                className="w-full rounded-xl border-2 border-[#111111] bg-[#FAF6EC] py-2.5 pl-10 pr-4 text-sm font-medium text-[#111111] placeholder:text-neutral-500 focus:bg-white focus:outline-none"
+                variant="catalog"
               />
             </div>
 

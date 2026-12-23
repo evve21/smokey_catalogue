@@ -1,12 +1,15 @@
 import type { Env } from '../../../_lib/env';
 import { requireAdmin } from '../../../_lib/auth';
 import { errorResponse, jsonResponse, NO_STORE_HEADERS } from '../../../_lib/http';
+import { deleteStoredImage } from '../../../_lib/images';
 import {
   attachAvailabilityToSupplements,
   generateUniqueSlug,
+  isExternalImageKey,
+  SUPPLEMENT_SELECT_SQL,
   type RawSupplementRow,
 } from '../../../_lib/supplements';
-import { sanitizeString, slugify } from '../../../../shared/validation';
+import { parsePriceIdr, sanitizeString, slugify } from '../../../../shared/validation';
 
 export const onRequestPut: PagesFunction<Env> = async (context) => {
   const authResult = await requireAdmin(context, { requireCsrf: true });
@@ -33,6 +36,9 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       brand?: unknown;
       category_id?: unknown;
       description?: unknown;
+      variant_label?: unknown;
+      price?: unknown;
+      show_price?: unknown;
       is_active?: unknown;
     } | null;
 
@@ -40,6 +46,9 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
     const brand = sanitizeString(body?.brand, 120);
     const categoryId = Number(body?.category_id);
     const description = sanitizeString(body?.description, 2500);
+    const variantLabel = sanitizeString(body?.variant_label, 50) || 'Flavor';
+    const price = parsePriceIdr(body?.price);
+    const showPrice = body?.show_price === false || body?.show_price === 0 ? 0 : 1;
     const isActive = body?.is_active === false || body?.is_active === 0 ? 0 : 1;
 
     if (!name || name.length < 2) {
@@ -52,6 +61,20 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
       return errorResponse('Valid category is required', 400, undefined, NO_STORE_HEADERS);
     }
 
+    const dupName = await context.env.DB.prepare(
+      `SELECT id, name FROM supplements WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND id != ? LIMIT 1`
+    )
+      .bind(name, id)
+      .first<{ id: number; name: string }>();
+    if (dupName) {
+      return errorResponse(
+        `Another product named "${dupName.name}" already exists. Duplicate product names are not allowed.`,
+        409,
+        undefined,
+        NO_STORE_HEADERS
+      );
+    }
+
     const slug =
       name !== existing.name
         ? await generateUniqueSlug(context.env.DB, slugify(name), 'supplements', id)
@@ -59,20 +82,15 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
 
     await context.env.DB.prepare(
       `UPDATE supplements
-       SET name = ?, slug = ?, brand = ?, category_id = ?, description = ?, is_active = ?, updated_at = datetime('now')
+       SET name = ?, slug = ?, brand = ?, category_id = ?, description = ?,
+           variant_label = ?, price = ?, show_price = ?, is_active = ?,
+           updated_at = datetime('now')
        WHERE id = ?`
     )
-      .bind(name, slug, brand, categoryId, description, isActive, id)
+      .bind(name, slug, brand, categoryId, description, variantLabel, price, showPrice, isActive, id)
       .run();
 
-    const updatedRow = await context.env.DB.prepare(
-      `SELECT s.id, s.name, s.slug, s.brand, s.category_id,
-              c.name AS category_name, c.slug AS category_slug,
-              s.description, s.image_key, s.is_active, s.created_at, s.updated_at
-       FROM supplements s
-       JOIN categories c ON c.id = s.category_id
-       WHERE s.id = ?`
-    )
+    const updatedRow = await context.env.DB.prepare(`${SUPPLEMENT_SELECT_SQL} WHERE s.id = ?`)
       .bind(id)
       .first<RawSupplementRow>();
 
@@ -111,9 +129,20 @@ export const onRequestDelete: PagesFunction<Env> = async (context) => {
     }
 
     if (permanent) {
+      const variantImages = await context.env.DB.prepare(
+        `SELECT image_key FROM supplement_variants WHERE supplement_id = ? AND image_key IS NOT NULL`
+      )
+        .bind(id)
+        .all<{ image_key: string }>();
+
       await context.env.DB.prepare(`DELETE FROM supplements WHERE id = ?`).bind(id).run();
-      if (existing.image_key) {
-        await context.env.IMAGES_BUCKET.delete(existing.image_key).catch(() => {});
+      if (existing.image_key && !isExternalImageKey(existing.image_key)) {
+        await deleteStoredImage(context.env, existing.image_key);
+      }
+      for (const v of variantImages.results || []) {
+        if (v.image_key && !isExternalImageKey(v.image_key)) {
+          await deleteStoredImage(context.env, v.image_key);
+        }
       }
       return jsonResponse({ ok: true, mode: 'deleted' }, 200, NO_STORE_HEADERS);
     } else {

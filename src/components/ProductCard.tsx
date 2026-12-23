@@ -1,11 +1,47 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, MapPin } from 'lucide-react';
 import type { Supplement } from '../../shared/types';
+import { formatPriceIdr } from '../../shared/validation';
+import { usePublicConfig } from '../context/PublicConfigContext';
 
 const DEFAULT_IMAGE = '/images/default-supplement.svg';
 
+function formatVariantBadge(count: number, label: string): string {
+  const clean = (label || 'Flavor').trim();
+  if (count === 1) return `${count} ${clean}`;
+  if (/^(flavor|flavour|type|size|variant|option|edition)$/i.test(clean)) {
+    return `${count} ${clean}s`;
+  }
+  return `${count} ${clean}`;
+}
+
 export function ProductCard({ supplement }: { supplement: Supplement }) {
+  const { config } = usePublicConfig();
   const availableStores = supplement.availability.filter((a) => a.is_available);
+  const variants = supplement.variants || [];
+
+  const priceDisplay = (() => {
+    if (!config.showPrices || !supplement.show_price) return null;
+    if (variants.length > 0) {
+      const effectivePrices = variants
+        .map((v) => v.price ?? supplement.price)
+        .filter((p): p is number => p !== null && p !== undefined);
+      if (effectivePrices.length === 0) return null;
+      const minP = Math.min(...effectivePrices);
+      const maxP = Math.max(...effectivePrices);
+      if (minP !== maxP) {
+        return `From ${formatPriceIdr(minP)}`;
+      }
+      return formatPriceIdr(minP);
+    }
+    if (supplement.price !== null) {
+      return formatPriceIdr(supplement.price);
+    }
+    return null;
+  })();
+
+  const cardImage =
+    supplement.image_url || variants.find((v) => v.image_url)?.image_url || DEFAULT_IMAGE;
 
   return (
     <article className="comic-card flex flex-col overflow-hidden rounded-2xl bg-white">
@@ -14,7 +50,7 @@ export function ProductCard({ supplement }: { supplement: Supplement }) {
         className="relative aspect-square w-full overflow-hidden border-b-2 border-[#111111] bg-[#FAF6EC] halftone-bg"
       >
         <img
-          src={supplement.image_url || DEFAULT_IMAGE}
+          src={cardImage}
           alt={supplement.name}
           loading="lazy"
           onError={(e) => {
@@ -28,6 +64,11 @@ export function ProductCard({ supplement }: { supplement: Supplement }) {
         <span className="absolute top-3 left-3 rounded-md border-2 border-[#111111] bg-[#FACC15] px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wide text-[#111111] shadow-[2px_2px_0px_#111111]">
           {supplement.category_name}
         </span>
+        {variants.length > 0 && (
+          <span className="absolute bottom-3 right-3 rounded-md border-2 border-[#111111] bg-white px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-[#111111] shadow-[2px_2px_0px_#111111]">
+            {formatVariantBadge(variants.length, supplement.variant_label)}
+          </span>
+        )}
       </Link>
 
       <div className="flex flex-1 flex-col p-4 sm:p-5">
@@ -39,6 +80,12 @@ export function ProductCard({ supplement }: { supplement: Supplement }) {
             {supplement.name}
           </h3>
         </Link>
+
+        {priceDisplay && (
+          <p className="mt-1.5 font-display text-base font-black text-[#1B7A43]">
+            {priceDisplay}
+          </p>
+        )}
 
         {/* Store Availability Pills */}
         <div className="mt-3 flex-1">

@@ -30,6 +30,20 @@ export interface StoreAvailability {
   updated_by: string | null;
 }
 
+export interface SupplementVariant {
+  id: number;
+  supplement_id: number;
+  name: string;
+  price: number | null;
+  image_key: string | null;
+  image_url: string | null;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  availability: StoreAvailability[];
+}
+
 export interface Supplement {
   id: number;
   name: string;
@@ -39,12 +53,16 @@ export interface Supplement {
   category_name: string;
   category_slug: string;
   description: string;
+  variant_label: string;
+  price: number | null;
+  show_price: boolean;
   image_key: string | null;
   image_url: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
   availability: StoreAvailability[];
+  variants: SupplementVariant[];
 }
 
 export interface PaginatedSupplementsResponse {
@@ -61,6 +79,7 @@ export interface PublicConfig {
   whatsappNumber: string;
   storeBrandName: string;
   r2PublicUrl: string;
+  showPrices: boolean;
 }
 
 export interface AdminUser {
@@ -101,6 +120,7 @@ export interface CsvImportRowResult {
 export interface CsvImportResponse {
   totalRows: number;
   createdCount: number;
+  variantsCreatedCount?: number;
   skippedCount: number;
   errorCount: number;
   results: CsvImportRowResult[];

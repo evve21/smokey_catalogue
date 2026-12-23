@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -82,17 +82,16 @@ export function AdminAvailabilityPage() {
     }, 3500);
   };
 
-  const handleToggle = async (
+  const handleToggleProduct = async (
     supplementId: number,
     storeId: number,
     nextValue: boolean,
     productName: string,
     storeName: string
   ) => {
-    const cellKey = `${supplementId}:${storeId}`;
+    const cellKey = `s:${supplementId}:${storeId}`;
     setSavingCell(cellKey);
 
-    // Optimistic update
     const previousItems = items;
     setItems((prev) =>
       prev.map((sup) =>
@@ -129,6 +128,60 @@ export function AdminAvailabilityPage() {
     }
   };
 
+  const handleToggleVariant = async (
+    supplementId: number,
+    variantId: number,
+    storeId: number,
+    nextValue: boolean,
+    label: string,
+    storeName: string
+  ) => {
+    const cellKey = `v:${variantId}:${storeId}`;
+    setSavingCell(cellKey);
+
+    const previousItems = items;
+    setItems((prev) =>
+      prev.map((sup) =>
+        sup.id === supplementId
+          ? {
+              ...sup,
+              variants: sup.variants.map((v) =>
+                v.id === variantId
+                  ? {
+                      ...v,
+                      availability: v.availability.map((av) =>
+                        av.store_id === storeId ? { ...av, is_available: nextValue } : av
+                      ),
+                    }
+                  : v
+              ),
+            }
+          : sup
+      )
+    );
+
+    try {
+      const res = await api.updateVariantAvailability(supplementId, variantId, [
+        { store_id: storeId, is_available: nextValue },
+      ]);
+      if (res.item) {
+        setItems((prev) => prev.map((sup) => (sup.id === supplementId ? res.item : sup)));
+      }
+      showToast(
+        'success',
+        `${label} marked ${nextValue ? 'Available' : 'Unavailable'} at ${storeName}.`
+      );
+    } catch (err) {
+      setItems(previousItems);
+      showToast(
+        'error',
+        err instanceof Error ? err.message : 'Failed to update variant availability.'
+      );
+    } finally {
+      setSavingCell(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -136,8 +189,7 @@ export function AdminAvailabilityPage() {
           Store Availability Matrix
         </h1>
         <p className="text-sm text-slate-500">
-          Toggle supplement availability independently for each of your five physical stores. Changes
-          save immediately to D1.
+          Toggle availability per product—or per flavor/variant—across all five Bali stores.
         </p>
       </div>
 
@@ -212,7 +264,7 @@ export function AdminAvailabilityPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wider text-slate-600">
-                <th className="py-3.5 px-4 min-w-[240px]">Product</th>
+                <th className="py-3.5 px-4 min-w-[240px]">Product / Variant</th>
                 {stores.map((st) => (
                   <th key={st.id} className="py-3.5 px-3 text-center min-w-[130px]">
                     <div>{st.name.replace(/^Smokey's\s+/i, '')}</div>
@@ -239,11 +291,89 @@ export function AdminAvailabilityPage() {
                 </tr>
               ) : (
                 items.map((sup) => {
+                  const hasVariants = (sup.variants?.length || 0) > 0;
                   const latestAvailUpdate = sup.availability
                     .map((a) => a.updated_at)
                     .filter(Boolean)
                     .sort()
                     .pop();
+
+                  if (hasVariants) {
+                    return (
+                      <Fragment key={sup.id}>
+                        <tr className="bg-slate-50/60">
+                          <td colSpan={stores.length + 2} className="py-2.5 px-4">
+                            <p className="font-semibold text-slate-900">{sup.name}</p>
+                            <p className="text-xs text-slate-500">
+                              {sup.brand} • {sup.category_name} • {sup.variants.length}{' '}
+                              {sup.variant_label || 'Flavor'}
+                              {sup.variants.length === 1 ? '' : 's'}
+                            </p>
+                          </td>
+                        </tr>
+                        {sup.variants.map((v) => {
+                          const vUpdated = v.availability
+                            .map((a) => a.updated_at)
+                            .filter(Boolean)
+                            .sort()
+                            .pop();
+                          return (
+                            <tr key={`v-${v.id}`} className="hover:bg-slate-50/60">
+                              <td className="py-2.5 pl-8 pr-4">
+                                <p className="text-sm font-medium text-slate-800">
+                                  ↳ {v.name}
+                                  {!v.is_active && (
+                                    <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                                      Inactive
+                                    </span>
+                                  )}
+                                </p>
+                              </td>
+                              {stores.map((st) => {
+                                const av = v.availability.find((a) => a.store_id === st.id);
+                                const isAvail = Boolean(av?.is_available);
+                                const isSaving = savingCell === `v:${v.id}:${st.id}`;
+                                return (
+                                  <td key={st.id} className="py-2.5 px-3 text-center">
+                                    <button
+                                      type="button"
+                                      disabled={isSaving}
+                                      onClick={() =>
+                                        handleToggleVariant(
+                                          sup.id,
+                                          v.id,
+                                          st.id,
+                                          !isAvail,
+                                          `${sup.name} (${v.name})`,
+                                          st.name
+                                        )
+                                      }
+                                      aria-pressed={isAvail}
+                                      className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 ${
+                                        isAvail
+                                          ? 'bg-[#E6F4F0] text-[#0F5C4D] ring-1 ring-emerald-300'
+                                          : 'bg-slate-100 text-slate-500 ring-1 ring-slate-200 hover:bg-slate-200/70'
+                                      }`}
+                                    >
+                                      <span
+                                        className={`h-2.5 w-2.5 rounded-full ${
+                                          isAvail ? 'bg-[#0F5C4D]' : 'bg-slate-400'
+                                        }`}
+                                      />
+                                      {isAvail ? 'Available' : 'Unavailable'}
+                                    </button>
+                                  </td>
+                                );
+                              })}
+                              <td className="py-2.5 px-4 text-right text-xs text-slate-500">
+                                {vUpdated || v.updated_at}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </Fragment>
+                    );
+                  }
 
                   return (
                     <tr key={sup.id} className="hover:bg-slate-50/60">
@@ -257,7 +387,7 @@ export function AdminAvailabilityPage() {
                       {stores.map((st) => {
                         const av = sup.availability.find((a) => a.store_id === st.id);
                         const isAvail = Boolean(av?.is_available);
-                        const isSaving = savingCell === `${sup.id}:${st.id}`;
+                        const isSaving = savingCell === `s:${sup.id}:${st.id}`;
 
                         return (
                           <td key={st.id} className="py-3.5 px-3 text-center">
@@ -265,7 +395,7 @@ export function AdminAvailabilityPage() {
                               type="button"
                               disabled={isSaving}
                               onClick={() =>
-                                handleToggle(sup.id, st.id, !isAvail, sup.name, st.name)
+                                handleToggleProduct(sup.id, st.id, !isAvail, sup.name, st.name)
                               }
                               aria-pressed={isAvail}
                               className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 ${

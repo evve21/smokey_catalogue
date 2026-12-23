@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   buildWhatsAppUrl,
   escapeCsvCell,
+  formatPriceIdr,
+  isValidImageUrl,
   normalizeWhatsAppNumber,
   parseBooleanFlag,
   parseCsv,
+  parsePriceIdr,
   slugify,
 } from '../shared/validation';
 
@@ -39,5 +42,24 @@ describe('shared validation & formatting utilities', () => {
     expect(escapeCsvCell('hello, world')).toBe('"hello, world"');
     expect(escapeCsvCell('say "hi"')).toBe('"say ""hi"""');
     expect(escapeCsvCell('plain')).toBe('plain');
+  });
+
+  it('formats and parses IDR prices safely', () => {
+    expect(formatPriceIdr(630000)).toBe('Rp 630.000');
+    expect(formatPriceIdr(0)).toBe('Rp 0');
+    expect(formatPriceIdr(null)).toBe('');
+
+    expect(parsePriceIdr('Rp 630.000')).toBe(630000);
+    expect(parsePriceIdr('630,000')).toBe(630000);
+    expect(parsePriceIdr(450000)).toBe(450000);
+    expect(parsePriceIdr('')).toBeNull();
+    expect(parsePriceIdr(-100)).toBeNull();
+  });
+
+  it('validates external image URLs strictly', () => {
+    expect(isValidImageUrl('https://cdn.example.com/whey.webp')).toBe(true);
+    expect(isValidImageUrl('http://example.com/a.jpg')).toBe(true);
+    expect(isValidImageUrl('javascript:alert(1)')).toBe(false);
+    expect(isValidImageUrl('not-a-url')).toBe(false);
   });
 });

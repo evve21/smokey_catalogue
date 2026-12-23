@@ -5,9 +5,15 @@ import {
   attachAvailabilityToSupplements,
   generateUniqueSlug,
   initializeAvailabilityForSupplement,
+  SUPPLEMENT_SELECT_SQL,
   type RawSupplementRow,
 } from '../../../_lib/supplements';
-import { parsePositiveInt, sanitizeString, slugify } from '../../../../shared/validation';
+import {
+  parsePositiveInt,
+  parsePriceIdr,
+  sanitizeString,
+  slugify,
+} from '../../../../shared/validation';
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const authResult = await requireAdmin(context);
@@ -58,11 +64,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         .bind(...bindings)
         .first<{ total: number }>(),
       context.env.DB.prepare(
-        `SELECT s.id, s.name, s.slug, s.brand, s.category_id,
-                c.name AS category_name, c.slug AS category_slug,
-                s.description, s.image_key, s.is_active, s.created_at, s.updated_at
-         FROM supplements s
-         JOIN categories c ON c.id = s.category_id
+        `${SUPPLEMENT_SELECT_SQL}
          ${whereSql}
          ORDER BY s.updated_at DESC, s.id DESC
          LIMIT ? OFFSET ?`
@@ -113,6 +115,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       brand?: unknown;
       category_id?: unknown;
       description?: unknown;
+      variant_label?: unknown;
+      price?: unknown;
+      show_price?: unknown;
       is_active?: unknown;
     } | null;
 
@@ -120,6 +125,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const brand = sanitizeString(body?.brand, 120);
     const categoryId = Number(body?.category_id);
     const description = sanitizeString(body?.description, 2500);
+    const variantLabel = sanitizeString(body?.variant_label, 50) || 'Flavor';
+    const price = parsePriceIdr(body?.price);
+    const showPrice = body?.show_price === false || body?.show_price === 0 ? 0 : 1;
     const isActive = body?.is_active === false || body?.is_active === 0 ? 0 : 1;
 
     if (!name || name.length < 2) {
@@ -132,6 +140,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       return errorResponse('Valid category is required', 400, undefined, NO_STORE_HEADERS);
     }
 
+    const dupName = await context.env.DB.prepare(
+      `SELECT id, name FROM supplements WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1`
+    )
+      .bind(name)
+      .first<{ id: number; name: string }>();
+    if (dupName) {
+      return errorResponse(
+        `A product named "${dupName.name}" already exists. Duplicate product names are not allowed.`,
+        409,
+        undefined,
+        NO_STORE_HEADERS
+      );
+    }
+
     const catExists = await context.env.DB.prepare(`SELECT id FROM categories WHERE id = ?`)
       .bind(categoryId)
       .first<{ id: number }>();
@@ -142,11 +164,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const slug = await generateUniqueSlug(context.env.DB, slugify(name), 'supplements');
 
     const inserted = await context.env.DB.prepare(
-      `INSERT INTO supplements (name, slug, brand, category_id, description, is_active)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO supplements (name, slug, brand, category_id, description, variant_label, price, show_price, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        RETURNING id`
     )
-      .bind(name, slug, brand, categoryId, description, isActive)
+      .bind(name, slug, brand, categoryId, description, variantLabel, price, showPrice, isActive)
       .first<{ id: number }>();
 
     if (!inserted) {
@@ -160,14 +182,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       authResult.auth.user.email
     );
 
-    const createdRow = await context.env.DB.prepare(
-      `SELECT s.id, s.name, s.slug, s.brand, s.category_id,
-              c.name AS category_name, c.slug AS category_slug,
-              s.description, s.image_key, s.is_active, s.created_at, s.updated_at
-       FROM supplements s
-       JOIN categories c ON c.id = s.category_id
-       WHERE s.id = ?`
-    )
+    const createdRow = await context.env.DB.prepare(`${SUPPLEMENT_SELECT_SQL} WHERE s.id = ?`)
       .bind(inserted.id)
       .first<RawSupplementRow>();
 

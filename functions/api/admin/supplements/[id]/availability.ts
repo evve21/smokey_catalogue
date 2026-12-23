@@ -1,7 +1,11 @@
 import type { Env } from '../../../../_lib/env';
 import { requireAdmin } from '../../../../_lib/auth';
 import { errorResponse, jsonResponse, NO_STORE_HEADERS } from '../../../../_lib/http';
-import { attachAvailabilityToSupplements, type RawSupplementRow } from '../../../../_lib/supplements';
+import {
+  attachAvailabilityToSupplements,
+  SUPPLEMENT_SELECT_SQL,
+  type RawSupplementRow,
+} from '../../../../_lib/supplements';
 
 interface AvailabilityUpdateItem {
   store_id: number;
@@ -73,14 +77,7 @@ export const onRequestPut: PagesFunction<Env> = async (context) => {
 
     await context.env.DB.batch(statements);
 
-    const row = await context.env.DB.prepare(
-      `SELECT s.id, s.name, s.slug, s.brand, s.category_id,
-              c.name AS category_name, c.slug AS category_slug,
-              s.description, s.image_key, s.is_active, s.created_at, s.updated_at
-       FROM supplements s
-       JOIN categories c ON c.id = s.category_id
-       WHERE s.id = ?`
-    )
+    const row = await context.env.DB.prepare(`${SUPPLEMENT_SELECT_SQL} WHERE s.id = ?`)
       .bind(supplementId)
       .first<RawSupplementRow>();
 

@@ -1,26 +1,22 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "smokeys-supplement-catalog",
-  "pages_build_output_dir": "dist",
-  "compatibility_date": "2025-03-01",
-  "compatibility_flags": ["nodejs_compat"],
-  "vars": {
-    "WHATSAPP_NUMBER": "6280000000000",
-    "STORE_BRAND_NAME": "Smokey's Protein Smoothies",
-    "R2_PUBLIC_URL": ""
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "smokeys-supplements-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "migrations"
-    }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "IMAGES_BUCKET",
-      "bucket_name": "smokeys-supplement-images"
-    }
-  ]
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "smokeys-supplement-catalog",
+	"pages_build_output_dir": "dist",
+	"compatibility_date": "2025-03-01",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"vars": {
+		"WHATSAPP_NUMBER": "6280000000000",
+		"STORE_BRAND_NAME": "Smokey's Protein Smoothies",
+		"R2_PUBLIC_URL": ""
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "smokeys-supplements-db",
+			"database_id": "4eaedb89-6e2f-419b-86dc-7b4ef44746a2",
+			"migrations_dir": "migrations"
+		}
+	]
 }

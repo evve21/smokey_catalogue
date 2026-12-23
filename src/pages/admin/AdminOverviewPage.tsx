@@ -1,22 +1,39 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckSquare, FolderTree, Package, Store, Upload } from 'lucide-react';
+import { CheckSquare, Eye, EyeOff, FolderTree, Package, Store, Upload } from 'lucide-react';
 import type { DashboardSummary } from '../../../shared/types';
 import { useAdminAuth } from '../../context/AdminAuthContext';
+import { usePublicConfig } from '../../context/PublicConfigContext';
 
 export function AdminOverviewPage() {
   const { api } = useAdminAuth();
+  const { refreshConfig } = usePublicConfig();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [showPrices, setShowPrices] = useState(true);
+  const [savingPrices, setSavingPrices] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api
-      .getDashboard()
-      .then(setSummary)
+    Promise.all([api.getDashboard(), api.getSettings()])
+      .then(([dash, settings]) => {
+        setSummary(dash);
+        setShowPrices(settings.showPrices);
+      })
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load dashboard'))
       .finally(() => setLoading(false));
   }, [api]);
+
+  const handleTogglePrices = async () => {
+    setSavingPrices(true);
+    try {
+      const res = await api.updateSettings({ showPrices: !showPrices });
+      setShowPrices(res.showPrices);
+      await refreshConfig();
+    } finally {
+      setSavingPrices(false);
+    }
+  };
 
   if (loading) {
     return <div className="text-sm text-slate-500">Loading dashboard overview...</div>;
@@ -100,14 +117,32 @@ export function AdminOverviewPage() {
           <p className="mt-1 text-xs text-slate-500">Physical Bali locations</p>
         </div>
 
-        <div className="rounded-2xl border border-emerald-200 bg-[#F4FBF8] p-5">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#0F5C4D]">
-            Quick Tip
-          </span>
-          <p className="mt-2 text-xs leading-relaxed text-slate-600">
-            Use the <strong>Store Availability</strong> matrix to toggle availability for all five
-            stores on one screen.
+        <div className="rounded-2xl border border-emerald-200 bg-[#F4FBF8] p-5 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#0F5C4D]">
+              Global Prices
+            </span>
+            {showPrices ? (
+              <Eye className="h-5 w-5 text-[#0F5C4D]" />
+            ) : (
+              <EyeOff className="h-5 w-5 text-slate-400" />
+            )}
+          </div>
+          <p className="mt-3 font-display text-2xl font-bold text-slate-900">
+            {showPrices ? 'ON (Visible)' : 'OFF (Hidden)'}
           </p>
+          <button
+            type="button"
+            disabled={savingPrices}
+            onClick={handleTogglePrices}
+            className={`mt-2.5 w-full rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+              showPrices
+                ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                : 'bg-[#0F5C4D] text-white hover:bg-[#0B473B]'
+            }`}
+          >
+            {showPrices ? 'Turn Prices OFF' : 'Turn Prices ON'}
+          </button>
         </div>
       </div>
 

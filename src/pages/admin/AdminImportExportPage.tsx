@@ -38,19 +38,56 @@ export function AdminImportExportPage() {
         ? stores.map((s) => s.name)
         : ['store_1', 'store_2', 'store_3', 'store_4', 'store_5'];
 
-    const headers = ['name', 'brand', 'category', 'description', 'is_active', ...storeHeaders];
-    const sampleRow = [
-      'Sample Whey Protein 2lb',
-      'Optimum Nutrition',
+    const headers = [
+      'name',
+      'brand',
+      'category',
+      'description',
+      'variant_label',
+      'variant_name',
+      'price',
+      'show_price',
+      'variant_price',
+      'image_url',
+      'is_active',
+      ...storeHeaders,
+    ];
+    const sampleRow1 = [
+      'BPI Sports ISO HD',
+      'BPI Sports',
       'Protein Powders',
-      'Whey protein blend in vanilla flavor.',
+      '100% pure whey protein isolate.',
+      'Flavor',
+      'Vanilla Cookie',
+      '630000',
+      'true',
+      '',
+      '',
       'true',
       ...storeHeaders.map((_, idx) => (idx % 2 === 0 ? 'true' : 'false')),
+    ];
+    const sampleRow2 = [
+      'BPI Sports ISO HD',
+      'BPI Sports',
+      'Protein Powders',
+      '100% pure whey protein isolate.',
+      'Flavor',
+      'Chocolate Brownie',
+      '630000',
+      'true',
+      '645000',
+      '',
+      'true',
+      ...storeHeaders.map((_, idx) => (idx % 2 === 1 ? 'true' : 'false')),
     ];
 
     const csv =
       '\uFEFF' +
-      [headers.map(escapeCsvCell).join(','), sampleRow.map(escapeCsvCell).join(',')].join('\r\n');
+      [
+        headers.map(escapeCsvCell).join(','),
+        sampleRow1.map(escapeCsvCell).join(','),
+        sampleRow2.map(escapeCsvCell).join(','),
+      ].join('\r\n');
 
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -96,7 +133,9 @@ export function AdminImportExportPage() {
               1. Download CSV Template
             </h2>
             <p className="text-xs leading-relaxed text-slate-600">
-              Includes required columns (name, brand, category) and your current 5 store columns.
+              Includes required columns (name, brand, category), optional variant/flavor, price,
+              image URL columns, and your 5 store columns. Rows with the same name &amp; brand and
+              different <code>variant_name</code> automatically group into one product.
             </p>
           </div>
           <button
@@ -135,7 +174,31 @@ export function AdminImportExportPage() {
             2. Upload CSV &amp; Preview Before Importing
           </h2>
           <p className="text-xs text-slate-500">
-            Duplicate products (matching name &amp; brand) are automatically detected and skipped.
+            Duplicate products without variants (matching name &amp; brand) or duplicate variants
+            are automatically skipped.
+          </p>
+        </div>
+
+        {/* Supported Columns Reference */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+          <p className="font-semibold text-slate-800 mb-2">Supported CSV Columns:</p>
+          <div className="flex flex-wrap gap-1.5">
+            <span className="rounded bg-emerald-100 px-2 py-0.5 font-mono text-emerald-900">name *</span>
+            <span className="rounded bg-emerald-100 px-2 py-0.5 font-mono text-emerald-900">brand *</span>
+            <span className="rounded bg-emerald-100 px-2 py-0.5 font-mono text-emerald-900">category *</span>
+            <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-mono">description</span>
+            <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-mono">variant_label</span>
+            <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-mono">variant_name</span>
+            <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-mono">price</span>
+            <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-mono">show_price</span>
+            <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-mono">variant_price</span>
+            <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-mono">image_url</span>
+            <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-mono">is_active</span>
+            <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-mono">store columns (true/false)</span>
+          </div>
+          <p className="mt-2 text-[11px] text-slate-500">
+            * Required. Multiple rows with the same <code>name</code> + <code>brand</code> and
+            different <code>variant_name</code> values are merged into one product.
           </p>
         </div>
 
@@ -209,11 +272,17 @@ export function AdminImportExportPage() {
         {/* Import Results */}
         {importResult && (
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4">
-                <p className="text-xs font-semibold text-emerald-700">Created</p>
+                <p className="text-xs font-semibold text-emerald-700">Products Created</p>
                 <p className="font-display text-2xl font-bold text-emerald-900">
                   {importResult.createdCount}
+                </p>
+              </div>
+              <div className="rounded-xl bg-teal-50 border border-teal-200 p-4">
+                <p className="text-xs font-semibold text-teal-700">Variants Added</p>
+                <p className="font-display text-2xl font-bold text-teal-900">
+                  {importResult.variantsCreatedCount ?? 0}
                 </p>
               </div>
               <div className="rounded-xl bg-amber-50 border border-amber-200 p-4">

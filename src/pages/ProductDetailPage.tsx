@@ -6,10 +6,13 @@ import {
   ExternalLink,
   MapPin,
   MessageCircle,
+  Search,
   ShieldAlert,
+  X,
   XCircle,
 } from 'lucide-react';
-import type { Supplement } from '../../shared/types';
+import type { Supplement, SupplementVariant } from '../../shared/types';
+import { formatPriceIdr } from '../../shared/validation';
 import { PublicLayout } from '../components/PublicLayout';
 import { usePublicConfig } from '../context/PublicConfigContext';
 import { publicApi } from '../lib/api';
@@ -18,8 +21,10 @@ const DEFAULT_IMAGE = '/images/default-supplement.svg';
 
 export function ProductDetailPage() {
   const { slug } = useParams<{ slug: string }>();
-  const { getProductWhatsAppUrl } = usePublicConfig();
+  const { config, getProductWhatsAppUrl } = usePublicConfig();
   const [product, setProduct] = useState<Supplement | null>(null);
+  const [selectedVariantId, setSelectedVariantId] = useState<number | null>(null);
+  const [zoomOpen, setZoomOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,11 +33,16 @@ export function ProductDetailPage() {
     let mounted = true;
     setLoading(true);
     setError(null);
+    setSelectedVariantId(null);
+    setZoomOpen(false);
 
     publicApi
       .getSupplementBySlug(slug)
       .then((res) => {
-        if (mounted) setProduct(res.item);
+        if (!mounted) return;
+        setProduct(res.item);
+        const firstVariant = res.item.variants?.[0];
+        setSelectedVariantId(firstVariant ? firstVariant.id : null);
       })
       .catch((err) => {
         if (mounted) {
@@ -48,7 +58,39 @@ export function ProductDetailPage() {
     };
   }, [slug]);
 
-  const availableStores = product ? product.availability.filter((a) => a.is_available) : [];
+  useEffect(() => {
+    if (!zoomOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setZoomOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zoomOpen]);
+
+  const variants: SupplementVariant[] = product?.variants || [];
+  const hasVariants = variants.length > 0;
+  const selectedVariant =
+    hasVariants && selectedVariantId !== null
+      ? variants.find((v) => v.id === selectedVariantId) || null
+      : null;
+
+  const displayedImage =
+    selectedVariant?.image_url || product?.image_url || DEFAULT_IMAGE;
+
+  const displayedAvailability = selectedVariant
+    ? selectedVariant.availability
+    : product?.availability || [];
+  const availableStores = displayedAvailability.filter((a) => a.is_available);
+
+  const displayedPrice = (() => {
+    if (!product || !config.showPrices || !product.show_price) return null;
+    if (selectedVariant && selectedVariant.price !== null) {
+      return selectedVariant.price;
+    }
+    return product.price;
+  })();
+
+  const variantLabel = product?.variant_label || 'Flavor';
 
   return (
     <PublicLayout>
@@ -86,22 +128,41 @@ export function ProductDetailPage() {
           </div>
         ) : (
           <div className="grid gap-10 lg:grid-cols-12 items-start">
-            {/* Image */}
-            <div className="lg:col-span-5 comic-panel rounded-2xl bg-white halftone-bg p-6 sm:p-10 aspect-square flex items-center justify-center">
+            {/* Image with Zoom */}
+            <div className="lg:col-span-5 relative comic-panel rounded-2xl bg-white halftone-bg p-6 sm:p-10 aspect-square flex items-center justify-center group">
               <img
-                src={product.image_url || DEFAULT_IMAGE}
-                alt={product.name}
+                key={displayedImage}
+                src={displayedImage}
+                alt={
+                  selectedVariant
+                    ? `${product.name} - ${selectedVariant.name}`
+                    : product.name
+                }
+                onClick={() => setZoomOpen(true)}
                 onError={(e) => {
                   const img = e.currentTarget;
                   if (!img.src.endsWith(DEFAULT_IMAGE)) {
                     img.src = DEFAULT_IMAGE;
                   }
                 }}
-                className="max-h-full w-full object-contain"
+                className="max-h-full w-full object-contain cursor-zoom-in transition-opacity duration-200"
               />
+              <button
+                type="button"
+                aria-label="Zoom product image"
+                onClick={() => setZoomOpen(true)}
+                className="absolute top-3 right-3 flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#111111] bg-white text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:scale-105 hover:bg-[#FACC15] cursor-pointer"
+              >
+                <Search className="h-4 w-4" />
+              </button>
+              {selectedVariant && (
+                <span className="absolute bottom-3 left-3 rounded-md border-2 border-[#111111] bg-[#FACC15] px-3 py-1 text-xs font-black uppercase text-[#111111] shadow-[2px_2px_0px_#111111]">
+                  {selectedVariant.name}
+                </span>
+              )}
             </div>
 
-            {/* Info & Availability */}
+            {/* Info, Variant Selector & Availability */}
             <div className="lg:col-span-7 space-y-6">
               <div>
                 <div className="flex flex-wrap items-center gap-2.5 mb-2">
@@ -115,7 +176,57 @@ export function ProductDetailPage() {
                 <h1 className="font-display text-2xl sm:text-4xl font-black text-[#111111]">
                   {product.name}
                 </h1>
+
+                {/* Price (shown only when global & product toggles are ON and price is set) */}
+                {displayedPrice !== null && (
+                  <p className="mt-3 font-display text-2xl sm:text-3xl font-black tracking-wide text-[#1B7A43]">
+                    {formatPriceIdr(displayedPrice)}
+                  </p>
+                )}
               </div>
+
+              {/* Variant Dropdown Selector (like KMCR) */}
+              {hasVariants && (
+                <div className="rounded-2xl border-2 border-[#111111] bg-white p-4 sm:p-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <label
+                      htmlFor="variant-selector"
+                      className="text-sm font-black uppercase tracking-wider text-[#111111] sm:min-w-[100px]"
+                    >
+                      {variantLabel}
+                    </label>
+                    <div className="flex-1 flex flex-col gap-1.5">
+                      <select
+                        id="variant-selector"
+                        value={selectedVariantId ?? variants[0]?.id ?? ''}
+                        onChange={(e) => {
+                          setSelectedVariantId(Number(e.target.value));
+                        }}
+                        className="w-full rounded-xl border-2 border-[#111111] bg-[#FAF6EC] px-4 py-2.5 text-sm font-bold text-[#111111] focus:border-[#D92323] focus:outline-none cursor-pointer"
+                      >
+                        {variants.map((v) => {
+                          const vAvailCount = v.availability.filter((a) => a.is_available).length;
+                          const priceHint =
+                            config.showPrices &&
+                            product.show_price &&
+                            v.price !== null &&
+                            v.price !== product.price
+                              ? ` — ${formatPriceIdr(v.price)}`
+                              : '';
+                          const statusHint = vAvailCount === 0 ? ' (Unavailable)' : '';
+                          return (
+                            <option key={v.id} value={v.id}>
+                              {v.name}
+                              {priceHint}
+                              {statusHint}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {product.description && (
                 <div className="rounded-xl border-2 border-[#111111] bg-white p-4 text-sm sm:text-base leading-relaxed text-neutral-700">
@@ -125,24 +236,33 @@ export function ProductDetailPage() {
 
               {/* Store Availability Box */}
               <div className="comic-panel rounded-2xl bg-white p-5 sm:p-6">
-                <h2 className="font-comic text-2xl uppercase tracking-wide text-[#111111] flex items-center gap-2 mb-4">
+                <h2 className="font-comic text-2xl uppercase tracking-wide text-[#111111] flex flex-wrap items-center gap-2 mb-4">
                   <MapPin className="h-5 w-5 text-[#D92323]" />
-                  Store Availability
+                  <span>Store Availability</span>
+                  {selectedVariant && (
+                    <span className="font-display text-xs font-black uppercase tracking-wider rounded-md border border-[#111111] bg-[#FAF6EC] px-2.5 py-0.5 text-[#111111]">
+                      {selectedVariant.name}
+                    </span>
+                  )}
                 </h2>
 
                 {availableStores.length === 0 ? (
                   <div className="flex items-center gap-2.5 rounded-xl border-2 border-neutral-300 bg-neutral-100 px-4 py-3 text-sm font-semibold text-neutral-600">
                     <XCircle className="h-5 w-5 text-neutral-500 shrink-0" />
-                    <span>Currently unavailable at all store locations.</span>
+                    <span>
+                      {selectedVariant
+                        ? `"${selectedVariant.name}" is currently unavailable at all store locations.`
+                        : 'Currently unavailable at all store locations.'}
+                    </span>
                   </div>
                 ) : (
                   <div className="space-y-2.5">
                     <p className="text-xs font-black uppercase tracking-wide text-[#1B7A43] mb-2">
-                      Available at {availableStores.length} of {product.availability.length} store
+                      Available at {availableStores.length} of {displayedAvailability.length} store
                       locations:
                     </p>
                     <ul className="space-y-2.5">
-                      {product.availability.map((st) => (
+                      {displayedAvailability.map((st) => (
                         <li
                           key={st.store_id}
                           className={`flex items-start justify-between gap-3 rounded-xl px-4 py-3 border-2 ${
@@ -193,7 +313,12 @@ export function ProductDetailPage() {
               {/* WhatsApp Product-Specific Inquiry */}
               <div className="pt-1">
                 <a
-                  href={getProductWhatsAppUrl(product.name, product.brand)}
+                  href={getProductWhatsAppUrl(
+                    product.name,
+                    product.brand,
+                    variantLabel,
+                    selectedVariant?.name
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="comic-btn inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-xl bg-[#1B7A43] px-7 py-4 text-sm sm:text-base font-black uppercase tracking-wider text-white hover:bg-[#156235]"
@@ -202,7 +327,9 @@ export function ProductDetailPage() {
                   Ask About This Supplement
                 </a>
                 <p className="mt-2 text-xs font-medium text-neutral-600">
-                  Opens WhatsApp with the product name and brand pre-filled for our store team.
+                  Opens WhatsApp with the product name
+                  {selectedVariant ? `, ${variantLabel.toLowerCase()} (${selectedVariant.name}),` : ''}{' '}
+                  and brand pre-filled for our store team.
                 </p>
               </div>
 
@@ -219,6 +346,36 @@ export function ProductDetailPage() {
           </div>
         )}
       </div>
+
+      {/* Full-Screen Zoom Lightbox */}
+      {zoomOpen && product && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Zoomed product image"
+          onClick={() => setZoomOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 sm:p-8"
+        >
+          <button
+            type="button"
+            aria-label="Close zoomed image"
+            onClick={() => setZoomOpen(false)}
+            className="absolute top-4 right-4 flex h-11 w-11 items-center justify-center rounded-full border-2 border-white bg-[#111111] text-white hover:bg-[#D92323] cursor-pointer"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          <img
+            src={displayedImage}
+            alt={
+              selectedVariant
+                ? `${product.name} - ${selectedVariant.name}`
+                : product.name
+            }
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] max-w-[90vw] rounded-2xl bg-white p-4 object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </PublicLayout>
   );
 }
